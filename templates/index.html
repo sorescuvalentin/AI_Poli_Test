@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Asistent Virtual</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      background-color: #f4f4f4;
+    }
+    .container {
+      max-width: 600px;
+      margin: 50px auto;
+      background: #fff;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+    }
+    h1 {
+      text-align: center;
+      color: #333;
+    }
+    label {
+      font-weight: bold;
+      display: block;
+      margin-top: 15px;
+    }
+    input, textarea, button {
+      width: 100%;
+      padding: 10px;
+      margin-top: 5px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 16px;
+    }
+    button {
+      background-color: #007BFF;
+      color: white;
+      border: none;
+      cursor: pointer;
+    }
+    button:hover {
+      background-color: #0056b3;
+    }
+    .result {
+      margin-top: 20px;
+      padding: 15px;
+      background: #e9f7e9;
+      border: 1px solid #c3e6c3;
+      border-radius: 4px;
+    }
+    .error {
+      color: red;
+      font-weight: bold;
+    }
+
+    .loading-spinner {
+      display: none; 
+      border: 8px solid #f3f3f3; 
+      border-top: 8px solid #007BFF; 
+      border-radius: 50%;
+      width: 50px;
+      height: 50px;
+      animation: spin 1s linear infinite;
+      margin: 20px auto;
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    
+    mark {
+      background-color: #ffff99;
+      font-weight: bold;
+    }
+
+    .pdf-highlights {
+      margin-top: 20px;
+    }
+    .pdf-highlights h4 {
+      color: #333;
+      margin-top: 10px;
+    }
+    .pdf-highlights p {
+      background: #f9f9f9;
+      padding: 10px;
+      border-left: 4px solid #007BFF;
+      margin: 5px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Asistent Virtual</h1>
+    <form id="question-form">
+      <label for="pdf">Încarcă PDF:</label>
+      <input type="file" id="pdf" name="pdf" accept=".pdf">
+
+      <label for="question">Întrebarea ta:</label>
+      <textarea id="question" name="question" rows="3" placeholder="Scrie întrebarea ta aici..."></textarea>
+
+      <button type="submit">Trimite</button>
+    </form>
+
+   
+    <div id="loading" class="loading-spinner"></div>
+
+    <div id="result" class="result" style="display: none;">
+      <h3>Răspuns:</h3>
+      <p id="answer"></p>
+      <h4>Acuratețe: <span id="accuracy"></span></h4>
+      <h4>Surse Google:</h4>
+      <ul id="google-links"></ul>
+      <h4>PDF-uri relevante:</h4>
+      <ul id="pdf-sources"></ul>
+    </div>
+
+    
+    <div id="highlights" class="pdf-highlights" style="display: none;">
+      <h3>Propoziții Relevante:</h3>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('question-form');
+    const loadingSpinner = document.getElementById('loading');
+    const resultDiv = document.getElementById('result');
+    const answerText = document.getElementById('answer');
+    const accuracyText = document.getElementById('accuracy');
+    const googleLinks = document.getElementById('google-links');
+    const pdfSources = document.getElementById('pdf-sources');
+    const highlightsDiv = document.getElementById('highlights');
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+
+     
+      loadingSpinner.style.display = 'block';
+      resultDiv.style.display = 'none'; 
+      highlightsDiv.style.display = 'none'; 
+
+      
+      const question = document.getElementById('question').value;
+      const pdfInput = document.getElementById('pdf').files[0];
+
+      if (!question) {
+        alert("Te rog să completezi întrebarea!");
+        loadingSpinner.style.display = 'none'; 
+        return;
+      }
+
+      
+      const formData = new FormData();
+      formData.append('question', question);
+      if (pdfInput) {
+        formData.append('pdf', pdfInput);
+      }
+
+      try {
+        //Trimite cererea la server
+        const response = await fetch('/ask', {
+          method: 'POST',
+          body: formData,
+        });
+
+        const data = await response.json();
+
+        //Afișează rezultatul
+        if (data.error) {
+          alert(data.error);
+          return;
+        }
+
+        answerText.textContent = data.answer;
+        accuracyText.textContent = data.accuracy;
+        googleLinks.innerHTML = data.google_links
+          .map((link) => `<li><a href="${link}" target="_blank">${link}</a></li>`)
+          .join('');
+        pdfSources.innerHTML = Array.isArray(data.pdf_sources)
+          ? data.pdf_sources.map((pdf) => `<li>${pdf}</li>`).join('')
+          : `<li>${data.pdf_sources}</li>`;
+        resultDiv.style.display = 'block';
+
+        //Propozițiile relevante din PDF-uri
+        if (data.highlights && Array.isArray(data.pdf_sources)) {
+          highlightsDiv.innerHTML = '<h3>Propoziții Relevante:</h3>';
+          data.pdf_sources.forEach((pdf) => {
+            if (data.highlights[pdf]) {
+              const sentences = data.highlights[pdf];
+              const pdfSection = `<h4>${pdf}:</h4>` + sentences.map((s) => `<p><mark>${s}</mark></p>`).join('');
+              highlightsDiv.innerHTML += pdfSection;
+            }
+          });
+          highlightsDiv.style.display = 'block';
+        }
+      } catch (error) {
+        alert("Eroare la trimiterea cererii. Verifică serverul!");
+        console.error(error);
+      } finally {
+        loadingSpinner.style.display = 'none';
+      }
+    });
+  </script>
+</body>
+</html>

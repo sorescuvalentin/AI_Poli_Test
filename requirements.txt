@@ -1,0 +1,5 @@
+flask
+pdfplumber
+googlesearch-python
+openai
+scikit-learn
